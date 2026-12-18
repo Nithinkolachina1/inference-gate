@@ -1,0 +1,20 @@
+{
+  "attempts": 1000,
+  "successes": 1000,
+  "outcomes": {
+    "fast": 1000
+  },
+  "latency_ms": {
+    "p50": 8696.1,
+    "p95": 17010.3,
+    "p99": 17440.05
+  },
+  "seconds": 308.562,
+  "requests_per_second": 3.241,
+  "output_tokens": 4000,
+  "tokens_per_second": 12.963,
+  "concurrency": 32,
+  "max_tokens": 4,
+  "seed": 42,
+  "sha256": "6f81102b0100b97b8468eb04368033a23206bf1fde9d53500d5806ec1001a434"
+}

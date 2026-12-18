@@ -2,6 +2,7 @@ import unittest
 
 import httpx
 from fastapi.testclient import TestClient
+
 from gateway import app
 
 

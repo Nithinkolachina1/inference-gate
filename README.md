@@ -2,6 +2,57 @@
 
 One HTTP endpoint sends short prompts to a small model and longer jobs to a larger one. If a model times out, returns an error or sends an empty answer, the gateway tries the other model once.
 
+## Replay support tickets
+
+```mermaid
+flowchart LR
+  Bitext[Bitext CSV] --> Sample[Seeded sample] --> Workers[HTTP clients]
+  Workers --> API[FastAPI gateway] --> Cache{Redis hit?}
+  Cache -->|Yes| Answer[Response]
+  Cache -->|No or disabled| Route[Select backend]
+  Route --> Fast[Fast]
+  Route --> Quality[Quality]
+  Fast --> Answer
+  Quality --> Answer
+  Workers --> Report[Latency and throughput report]
+```
+
+[Bitext](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset) provides synthetic support tickets under CDLA-Sharing-1.0. The workload script checks the CSV checksum and samples unique message strings without replacement. It uses seed 42. Only the instructions go to the model. No reference answers or expected labels are included.
+
+### Reproduce the CPU run
+
+Install the packages in the next section. Use these commands in three terminals with the same environment activated. Leave REDIS_URL unset.
+
+```sh
+OMP_NUM_THREADS=1 uvicorn batch_cpu:app --port 18461
+```
+
+```sh
+CONCURRENCY=32 FAST_URL=http://127.0.0.1:18461 QUALITY_URL=http://127.0.0.1:18461 uvicorn gateway:app --port 18460
+```
+
+```sh
+python workload.py --url http://127.0.0.1:18460 --requests 1000 --concurrency 32 --tokens 4
+```
+
+Both routes point to one SmolLM2-135M-Instruct process to isolate local generation from multi-model routing. The CPU worker waits 25 ms for compatible requests and processes up to 32 at once. The first batch counts toward latency. The timer excludes model startup and dataset preparation. Successful response times include HTTP and queue time. The script reports failures separately and exits with an error if any request fails.
+
+### Measured results
+
+The [CPU run](cpu-results.json) completed 1,000 of 1,000 requests in 308.6 seconds. The host had a two-core CPU quota. Other training and retrieval work shared the machine for part of the run, so these values describe one workload under contention.
+
+| Metric | Observed |
+| --- | ---: |
+| Successful requests per second | 3.24 |
+| Generated tokens per second | 12.96 |
+| Median latency | 8.70 s |
+| p95 latency | 17.01 s |
+| p99 latency | 17.44 s |
+
+The six-request example below uses different prompts, concurrency and output lengths. Comparing the two runs cannot isolate the effect of batching.
+
+Use `--requests 10000` for a longer run or `--tokens 64` to measure longer responses. A four-token limit makes the test affordable on CPU and can truncate answers. The test measures serving performance only. For GPU comparisons use the Compose endpoint with Redis disabled, record the hardware, and keep the workload fixed across runs.
+
 ## Try it without a GPU
 
 Use Python 3.12. The local backend downloads SmolLM2-135M-Instruct. It runs one generation at a time.
