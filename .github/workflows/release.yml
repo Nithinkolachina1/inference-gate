@@ -1,0 +1,31 @@
+name: Deploy to EKS
+on: workflow_dispatch
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  deploy:
+    environment: production
+    runs-on: ubuntu-latest
+    env:
+      REGION: ${{ vars.AWS_REGION }}
+      CLUSTER: ${{ vars.EKS_CLUSTER }}
+      IMAGE: ${{ vars.ECR_REPO }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt && python -m unittest
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION"
+          sed "s|GATEWAY_IMAGE|$IMAGE|g" eks.yaml | kubectl apply -f -
+          for name in fast quality gateway; do
+            kubectl rollout status deployment/$name --timeout=20m
+          done

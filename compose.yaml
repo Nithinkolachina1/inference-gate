@@ -1,0 +1,32 @@
+services:
+  gateway:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      FAST_URL: http://fast:8000
+      QUALITY_URL: http://quality:8000
+      REDIS_URL: redis://redis
+  redis:
+    image: redis:7
+  fast:
+    image: vllm/vllm-openai:v0.8.5
+    gpus: all
+    shm_size: 2gb
+    command: --model Qwen/Qwen2.5-0.5B-Instruct --served-model-name fast --gpu-memory-utilization 0.30 --max-model-len 4096 --enable-prefix-caching --max-num-seqs 32
+  quality:
+    image: vllm/vllm-openai:v0.8.5
+    gpus: all
+    shm_size: 2gb
+    command: --model Qwen/Qwen2.5-3B-Instruct-AWQ --quantization awq --served-model-name quality --gpu-memory-utilization 0.55 --max-model-len 4096 --enable-prefix-caching --max-num-seqs 16
+  dcgm:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:3.3.8-3.6.0-ubuntu22.04
+    gpus: all
+    cap_add: [SYS_ADMIN]
+  prometheus:
+    image: prom/prometheus:v3.3.0
+    volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:11.6.0
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["./datasource.yaml:/etc/grafana/provisioning/datasources/main.yaml:ro"]
